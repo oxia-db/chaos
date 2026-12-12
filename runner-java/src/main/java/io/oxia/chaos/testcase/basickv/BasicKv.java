@@ -21,6 +21,7 @@ import static io.oxia.chaos.util.Timing.elapsedMillis;
 
 import dev.failsafe.RetryPolicy;
 import dev.failsafe.Timeout;
+import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.api.trace.Tracer;
@@ -40,6 +41,7 @@ import io.oxia.chaos.testcase.basickv.read.RangeScan;
 import io.oxia.chaos.testcase.basickv.write.Delete;
 import io.oxia.chaos.testcase.basickv.write.Put;
 import io.oxia.chaos.util.BatchUtils;
+import io.oxia.chaos.util.ClientUtils;
 import io.oxia.chaos.util.KeyGenerator;
 import io.oxia.chaos.util.KeyValue;
 import io.oxia.chaos.util.RatePacer;
@@ -48,6 +50,7 @@ import io.oxia.chaos.util.SummaryUtils;
 import io.oxia.chaos.util.ValueGenerator;
 import io.oxia.client.api.CloseableIterable;
 import io.oxia.client.api.GetResult;
+import io.oxia.client.api.OxiaClientBuilder;
 import io.oxia.client.api.SyncOxiaClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -73,6 +76,9 @@ public final class BasicKv implements TestCase {
   private final Options options;
   private final String runId;
   private final SyncOxiaClient client;
+  private final String namespace;
+  private final OpenTelemetry openTelemetry;
+  private final Duration requestTimeout;
   private final Tracer tracer;
   private final Telemetry telemetry;
   private final RetryPolicy<Object> retryPolicy;
@@ -90,6 +96,9 @@ public final class BasicKv implements TestCase {
     this.options = context.options();
     this.runId = context.runId();
     this.client = context.client();
+    this.namespace = context.namespace();
+    this.openTelemetry = context.openTelemetry();
+    this.requestTimeout = context.retryTimeout();
     this.tracer = context.tracer(Options.BASIC_KV);
     this.telemetry = new Telemetry(tracer, context.metrics(), Options.BASIC_KV);
     this.retryPolicy = RetryUtils.retryPolicy(context.retryTimeout());
@@ -270,12 +279,22 @@ public final class BasicKv implements TestCase {
               attemptTimeout,
               () -> {
                 unorderedActual.clear();
-                try (final CloseableIterable<GetResult> results =
-                    client.rangeScan(firstKey, afterLastKey)) {
-                  for (final GetResult result : results) {
-                    unorderedActual.add(new KeyValue(result.key(), result.value()));
-                  }
-                }
+                // A new client finds the shard leaders from scratch, as one does after a failover,
+                // rather than following the updates the workload client got
+                ClientUtils.withNewClient(
+                    OxiaClientBuilder.create(options.serviceAddress())
+                        .namespace(namespace)
+                        .clientIdentifier("oxia-chaos-java/basic-kv/" + runId + "/checkpoint")
+                        .requestTimeout(requestTimeout)
+                        .openTelemetry(openTelemetry),
+                    (final SyncOxiaClient checker) -> {
+                      try (final CloseableIterable<GetResult> results =
+                          checker.rangeScan(firstKey, afterLastKey)) {
+                        for (final GetResult result : results) {
+                          unorderedActual.add(new KeyValue(result.key(), result.value()));
+                        }
+                      }
+                    });
               });
           final List<KeyValue> actual = sortedByKey(unorderedActual);
           if (!expected.equals(actual)) {
