@@ -69,6 +69,9 @@ import lombok.extern.slf4j.Slf4j;
 public final class BasicKv implements TestCase {
 
   private static final Duration OPERATION_ATTEMPT_TIMEOUT = Duration.ofSeconds(10);
+  // Each range covers up to 1% of the keys, so a full batch of ranges would clear a large part of
+  // the key space at once and leave most reads checking for missing keys
+  static final int MAXIMUM_DELETE_RANGE_BATCH_SIZE = 4;
 
   private final Options options;
   private final String runId;
@@ -114,7 +117,7 @@ public final class BasicKv implements TestCase {
         new OrderedGet(Operation.LOWER, 0.05, workload),
         new OrderedGet(Operation.HIGHER, 0.05, workload),
         new Delete(0.08, workload),
-        new DeleteRange(0.0025, workload),
+        new DeleteRange(0.025, workload),
         new RangeScan(0.05, workload));
   }
 
@@ -128,6 +131,16 @@ public final class BasicKv implements TestCase {
       }
     }
     return strategies.getLast();
+  }
+
+  /** The most operations a batch of the type holds. */
+  static int maximumBatchSize(final BatchType batchType, final int batchSize, final int keyCount) {
+    return switch (batchType) {
+      // The writes of a batch are on distinct keys, so their order doesn't matter
+      case WRITE -> Math.min(batchSize, keyCount);
+      case READ -> batchSize;
+      case DELETE_RANGE -> Math.min(batchSize, MAXIMUM_DELETE_RANGE_BATCH_SIZE);
+    };
   }
 
   static double totalWeight(final List<OperationStrategy> strategies) {
@@ -202,11 +215,8 @@ public final class BasicKv implements TestCase {
         Context.taskWrapping(Executors.newThreadPerTaskExecutor(threads.factory()))) {
       while (System.nanoTime() < deadline) {
         final BatchType batchType = select(strategies, random.nextDouble(totalWeight)).batchType();
-        // The writes of a batch are on distinct keys, so their order doesn't matter
         final int maximumBatchSize =
-            batchType == BatchType.WRITE
-                ? Math.min(options.batchSize(), options.keyCount())
-                : options.batchSize();
+            maximumBatchSize(batchType, options.batchSize(), options.keyCount());
         final List<Callable<Void>> operations = new ArrayList<>(maximumBatchSize);
         final List<ReferenceUpdate> referenceUpdates = new ArrayList<>(maximumBatchSize);
         final Set<Integer> writeKeys = new HashSet<>(maximumBatchSize);

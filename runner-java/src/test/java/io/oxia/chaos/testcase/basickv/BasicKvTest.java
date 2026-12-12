@@ -46,15 +46,15 @@ class BasicKvTest {
       counts.merge(operation, 1, Integer::sum);
     }
 
-    assertShare(counts, samples, Operation.PUT, 0.2930);
-    assertShare(counts, samples, Operation.GET, 0.2198);
-    assertShare(counts, samples, Operation.FLOOR, 0.0733);
-    assertShare(counts, samples, Operation.CEILING, 0.0733);
-    assertShare(counts, samples, Operation.LOWER, 0.0733);
-    assertShare(counts, samples, Operation.HIGHER, 0.0733);
-    assertShare(counts, samples, Operation.DELETE, 0.1172);
-    assertShare(counts, samples, Operation.DELETE_RANGE, 0.0037);
-    assertShare(counts, samples, Operation.RANGE_SCAN, 0.0733);
+    assertShare(counts, samples, Operation.PUT, 0.2837);
+    assertShare(counts, samples, Operation.GET, 0.2128);
+    assertShare(counts, samples, Operation.FLOOR, 0.0709);
+    assertShare(counts, samples, Operation.CEILING, 0.0709);
+    assertShare(counts, samples, Operation.LOWER, 0.0709);
+    assertShare(counts, samples, Operation.HIGHER, 0.0709);
+    assertShare(counts, samples, Operation.DELETE, 0.1135);
+    assertShare(counts, samples, Operation.DELETE_RANGE, 0.0355);
+    assertShare(counts, samples, Operation.RANGE_SCAN, 0.0709);
   }
 
   @Test
@@ -69,9 +69,19 @@ class BasicKvTest {
       counts.merge(batchType, 1, Integer::sum);
     }
 
-    assertShare(counts, samples, BatchType.WRITE, 0.4103);
-    assertShare(counts, samples, BatchType.READ, 0.5861);
-    assertShare(counts, samples, BatchType.DELETE_RANGE, 0.0037);
+    assertShare(counts, samples, BatchType.WRITE, 0.3972);
+    assertShare(counts, samples, BatchType.READ, 0.5674);
+    assertShare(counts, samples, BatchType.DELETE_RANGE, 0.0355);
+  }
+
+  @Test
+  void capsOnlyTheDeleteRangeBatches() {
+    assertThat(BasicKv.maximumBatchSize(BatchType.WRITE, 100, 10_000)).isEqualTo(100);
+    assertThat(BasicKv.maximumBatchSize(BatchType.WRITE, 100, 10)).isEqualTo(10);
+    assertThat(BasicKv.maximumBatchSize(BatchType.READ, 100, 10)).isEqualTo(100);
+    assertThat(BasicKv.maximumBatchSize(BatchType.DELETE_RANGE, 100, 10_000))
+        .isEqualTo(BasicKv.MAXIMUM_DELETE_RANGE_BATCH_SIZE);
+    assertThat(BasicKv.maximumBatchSize(BatchType.DELETE_RANGE, 2, 10_000)).isEqualTo(2);
   }
 
   private static <T> void assertShare(
