@@ -21,8 +21,8 @@ import io.oxia.chaos.ops.Operation;
 import io.oxia.chaos.testcase.basickv.OperationStrategy;
 import io.oxia.chaos.testcase.basickv.Planned;
 import io.oxia.chaos.testcase.basickv.ReferenceUpdate;
+import io.oxia.chaos.testcase.basickv.StoredRecord;
 import io.oxia.chaos.testcase.basickv.Workload;
-import io.oxia.chaos.util.KeyValue;
 import io.oxia.client.api.GetResult;
 import io.oxia.client.api.options.GetOption;
 import java.util.Map;
@@ -48,12 +48,12 @@ public record OrderedGet(Operation operation, double weight, Workload workload)
   private void verify(final String key) {
     final var reference = workload.reference();
     final GetOption option;
-    final Map.Entry<String, byte[]> entry;
+    final Map.Entry<String, StoredRecord> entry;
     switch (operation) {
       case GET -> {
         option = GetOption.ComparisonEqual;
-        final byte[] value = reference.get(key);
-        entry = value == null ? null : Map.entry(key, value);
+        final StoredRecord stored = reference.get(key);
+        entry = stored == null ? null : Map.entry(key, stored);
       }
       case FLOOR -> {
         option = GetOption.ComparisonFloor;
@@ -73,13 +73,11 @@ public record OrderedGet(Operation operation, double weight, Workload workload)
       }
       default -> throw new IllegalArgumentException("not a get operation: " + operation);
     }
-    final Optional<KeyValue> expected =
-        entry == null
-            ? Optional.empty()
-            : Optional.of(new KeyValue(entry.getKey(), entry.getValue()));
+    final Optional<StoredRecord> expected =
+        entry == null ? Optional.empty() : Optional.of(entry.getValue());
     final GetResult result = workload.client().get(key, Set.of(option));
-    final Optional<KeyValue> actual =
-        result == null ? Optional.empty() : Optional.of(new KeyValue(result.key(), result.value()));
+    final Optional<StoredRecord> actual =
+        result == null ? Optional.empty() : Optional.of(StoredRecord.of(result));
     if (!expected.equals(actual)) {
       throw ViolationException.operationMismatch(
           operation, key, expected.toString(), actual.toString());

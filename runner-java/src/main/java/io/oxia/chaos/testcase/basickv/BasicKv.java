@@ -15,7 +15,6 @@
  */
 package io.oxia.chaos.testcase.basickv;
 
-import static io.oxia.chaos.util.KeyValueUtils.sortedByKey;
 import static io.oxia.chaos.util.Timing.addSaturated;
 import static io.oxia.chaos.util.Timing.elapsedMillis;
 
@@ -41,7 +40,6 @@ import io.oxia.chaos.testcase.basickv.write.Delete;
 import io.oxia.chaos.testcase.basickv.write.Put;
 import io.oxia.chaos.util.BatchUtils;
 import io.oxia.chaos.util.KeyGenerator;
-import io.oxia.chaos.util.KeyValue;
 import io.oxia.chaos.util.RatePacer;
 import io.oxia.chaos.util.RetryUtils;
 import io.oxia.chaos.util.SummaryUtils;
@@ -52,6 +50,7 @@ import io.oxia.client.api.SyncOxiaClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -80,7 +79,7 @@ public final class BasicKv implements TestCase {
   private final KeyGenerator keyGenerator;
   private final ValueGenerator valueGenerator;
   // What Oxia must hold: every acknowledged write applied in order.
-  private final ConcurrentSkipListMap<String, byte[]> reference;
+  private final ConcurrentSkipListMap<String, StoredRecord> reference;
   private final List<OperationStrategy> strategies;
 
   private long operationCount;
@@ -170,10 +169,11 @@ public final class BasicKv implements TestCase {
               RetryUtils.run(
                   retryPolicy,
                   attemptTimeout,
-                  () -> {
-                    client.put(key, value);
-                    reference.put(key, value);
-                  }));
+                  () ->
+                      reference.put(
+                          key,
+                          new StoredRecord(
+                              key, value, client.put(key, value).version().versionId()))));
       span.setAttribute("test.keys", options.keyCount()).setStatus(StatusCode.OK);
       LOGGER
           .atInfo()
@@ -260,24 +260,23 @@ public final class BasicKv implements TestCase {
         () -> {
           final String firstKey = keyGenerator.lowerGuardKey();
           final String afterLastKey = keyGenerator.afterUpperGuardKey();
-          final List<KeyValue> expected =
-              reference.subMap(firstKey, afterLastKey).entrySet().stream()
-                  .map(entry -> new KeyValue(entry.getKey(), entry.getValue()))
-                  .toList();
-          final List<KeyValue> unorderedActual = new ArrayList<>();
+          final List<StoredRecord> expected =
+              List.copyOf(reference.subMap(firstKey, afterLastKey).values());
+          final List<StoredRecord> actual = new ArrayList<>();
           RetryUtils.run(
               retryPolicy,
               attemptTimeout,
               () -> {
-                unorderedActual.clear();
+                actual.clear();
                 try (final CloseableIterable<GetResult> results =
                     client.rangeScan(firstKey, afterLastKey)) {
                   for (final GetResult result : results) {
-                    unorderedActual.add(new KeyValue(result.key(), result.value()));
+                    actual.add(StoredRecord.of(result));
                   }
                 }
               });
-          final List<KeyValue> actual = sortedByKey(unorderedActual);
+          // Shards return their records in no order between them
+          actual.sort(Comparator.comparing(StoredRecord::key));
           if (!expected.equals(actual)) {
             throw ViolationException.checkpointMismatch(
                 SummaryUtils.summarize(expected), SummaryUtils.summarize(actual));

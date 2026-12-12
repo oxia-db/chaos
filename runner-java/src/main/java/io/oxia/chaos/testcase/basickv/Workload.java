@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentSkipListMap;
 /** What the operation strategies share: Oxia, the reference it must match, and the keys. */
 public record Workload(
     SyncOxiaClient client,
-    ConcurrentSkipListMap<String, byte[]> reference,
+    ConcurrentSkipListMap<String, StoredRecord> reference,
     KeyGenerator keyGenerator,
     ValueGenerator valueGenerator,
     int keyCount) {}

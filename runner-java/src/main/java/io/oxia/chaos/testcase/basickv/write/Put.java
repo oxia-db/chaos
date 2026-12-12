@@ -19,8 +19,10 @@ import io.oxia.chaos.ops.BatchType;
 import io.oxia.chaos.ops.Operation;
 import io.oxia.chaos.testcase.basickv.OperationStrategy;
 import io.oxia.chaos.testcase.basickv.Planned;
+import io.oxia.chaos.testcase.basickv.StoredRecord;
 import io.oxia.chaos.testcase.basickv.Workload;
 import java.util.SplittableRandom;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Puts a new value. */
 public record Put(double weight, Workload workload) implements OperationStrategy {
@@ -39,7 +41,12 @@ public record Put(double weight, Workload workload) implements OperationStrategy
   public Planned plan(final SplittableRandom random, final int index, final long sequence) {
     final String key = workload.keyGenerator().key(index);
     final byte[] value = workload.valueGenerator().next(index, sequence);
+    // An attempt that timed out is applied before its retry or not at all, so the version of the
+    // attempt that succeeded is the one Oxia holds
+    final AtomicLong versionId = new AtomicLong();
     return new Planned(
-        key, () -> workload.client().put(key, value), () -> workload.reference().put(key, value));
+        key,
+        () -> versionId.set(workload.client().put(key, value).version().versionId()),
+        () -> workload.reference().put(key, new StoredRecord(key, value, versionId.get())));
   }
 }

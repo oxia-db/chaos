@@ -15,21 +15,20 @@
  */
 package io.oxia.chaos.testcase.basickv.read;
 
-import static io.oxia.chaos.util.KeyValueUtils.sortedByKey;
-
 import io.oxia.chaos.error.ViolationException;
 import io.oxia.chaos.ops.BatchType;
 import io.oxia.chaos.ops.Operation;
 import io.oxia.chaos.testcase.basickv.OperationStrategy;
 import io.oxia.chaos.testcase.basickv.Planned;
 import io.oxia.chaos.testcase.basickv.ReferenceUpdate;
+import io.oxia.chaos.testcase.basickv.StoredRecord;
 import io.oxia.chaos.testcase.basickv.Workload;
-import io.oxia.chaos.util.KeyValue;
 import io.oxia.chaos.util.RangeUtils;
 import io.oxia.chaos.util.SummaryUtils;
 import io.oxia.client.api.CloseableIterable;
 import io.oxia.client.api.GetResult;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.SplittableRandom;
 
@@ -55,17 +54,16 @@ public record RangeScan(double weight, Workload workload) implements OperationSt
   }
 
   private void verify(final String key, final String endKey) {
-    final List<KeyValue> expected =
-        workload.reference().subMap(key, endKey).entrySet().stream()
-            .map(entry -> new KeyValue(entry.getKey(), entry.getValue()))
-            .toList();
-    final List<KeyValue> unorderedActual = new ArrayList<>();
+    final List<StoredRecord> expected =
+        List.copyOf(workload.reference().subMap(key, endKey).values());
+    final List<StoredRecord> actual = new ArrayList<>();
     try (final CloseableIterable<GetResult> results = workload.client().rangeScan(key, endKey)) {
       for (final GetResult result : results) {
-        unorderedActual.add(new KeyValue(result.key(), result.value()));
+        actual.add(StoredRecord.of(result));
       }
     }
-    final List<KeyValue> actual = sortedByKey(unorderedActual);
+    // Shards return their records in no order between them
+    actual.sort(Comparator.comparing(StoredRecord::key));
     if (!expected.equals(actual)) {
       throw ViolationException.operationMismatch(
           Operation.RANGE_SCAN,
