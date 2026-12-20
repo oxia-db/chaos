@@ -1,0 +1,8 @@
+name: go-nasty
+description: 3 Go data servers (baseline for triage), the pipeline faults plus network and CPU faults.
+servers: {count: 3, impl: go}
+namespaces: {cases: all, shards: 8, rf: 3}
+workload: {duration: 45m}
+faults: {workflow: pipeline, overlays: [nasty-overlay.yaml]}
+timeline: []
+checks: [verdicts, processes, replicas, disk]

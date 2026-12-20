@@ -1,0 +1,9 @@
+name: tls-nasty-mixed
+description: 6 data servers, Go on even pods and Rust on odd ones, so every ensemble of 3 mixes both; nasty faults; server-to-server mTLS (internal port, replication, coordinator).
+servers: {count: 6, impl: odd-rust}
+namespaces: {cases: all, shards: 8, rf: 3}
+workload: {duration: 45m}
+faults: {workflow: pipeline, overlays: [nasty-overlay.yaml]}
+values: tls-values.yaml
+timeline: []
+checks: [verdicts, processes, replicas, disk, metrics]

@@ -1,0 +1,18 @@
+name: smoke-x
+description: harness smoke of TLS + storm + catch-up kill
+servers: {count: 3, impl: rust}
+namespaces: {cases: all, shards: 8, rf: 3, extra: [{name: storm, shards: 8}]}
+workload: {duration: 14m}
+faults: {workflow: pipeline, overlays: []}
+values: smoke-values.yaml
+timeline:
+  - at: 1m
+    run: ./storm.sh up 4 3 20
+  - at: 2m
+    run: ./catchup-kill.sh 1 40
+  - at: 6m
+    run: ./client-partition.sh 15 all
+  - at: 8m
+    run: ./client-partition.sh 20 storm
+after: ["./storm.sh down"]
+checks: [verdicts, processes, replicas, disk]

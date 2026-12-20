@@ -1,0 +1,13 @@
+name: format-swap
+description: >-
+  The disk format both ways under load: 6 servers start mixed (Go even, Rust odd); at 15m every
+  pod switches implementation on its own disk (Rust opens what Go wrote, Go what Rust wrote), one
+  pod at a time; at 30m they switch back. Pipeline faults only, so the switches are the disruption.
+servers: {count: 6, impl: odd-rust}
+namespaces: {cases: all, shards: 8, rf: 3}
+workload: {duration: 45m}
+faults: {workflow: pipeline, overlays: []}
+timeline:
+  - {at: 15m, set_impl: {even: rust, odd: go}}
+  - {at: 30m, set_impl: {even: go, odd: rust}}
+checks: [verdicts, processes, replicas, disk, metrics]

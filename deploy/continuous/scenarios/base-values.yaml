@@ -1,0 +1,33 @@
+cases:
+  basic-kv: {profiles: {nasty: {duration: 45m, keyCount: 10000, rate: 258, batchSize: 100, checkpointInterval: 1m}}}
+  ephemeral: {profiles: {nasty: {duration: 45m, keyCount: 10000, rate: 258, batchSize: 100, checkpointInterval: 1m}}}
+  secondary-index: {profiles: {nasty: {duration: 45m, keyCount: 10000, rate: 258, batchSize: 100, checkpointInterval: 1m}}}
+  sequences: {profiles: {nasty: {duration: 45m, keyCount: 10000, rate: 258, batchSize: 100, checkpointInterval: 1m}}}
+  notification: {profiles: {nasty: {duration: 45m, keyCount: 10000, rate: 258, batchSize: 100, checkpointInterval: 1m}}}
+  versioning: {profiles: {nasty: {duration: 45m, keyCount: 10000, rate: 258, batchSize: 100, checkpointInterval: 1m}}}
+chaosWorkflow:
+  pipeline:
+    baseline: 2m
+    recovery: 2m
+    stages:
+      - {name: pod-kill, fault: pod-kill, duration: 8m, interval: 2m}
+      - {name: server-kill, fault: container-kill, container: server, duration: 8m, interval: 2m}
+      - {name: partition, fault: network-partition, partition: 1m, duration: 8m, interval: 3m}
+      - {name: coordinator-kill, fault: container-kill, container: coordinator, duration: 6m, interval: 2m}
+oxia-cluster:
+  server:
+    replicas: 6
+  namespaces:
+    - {name: oc-java-basic-kv, initialShardCount: 8, replicationFactor: 3}
+    - {name: oc-java-ephemeral, initialShardCount: 8, replicationFactor: 3}
+    - {name: oc-java-secondary-index, initialShardCount: 8, replicationFactor: 3}
+    - {name: oc-java-sequences, initialShardCount: 8, replicationFactor: 3}
+    - {name: oc-java-notification, initialShardCount: 8, replicationFactor: 3}
+    - {name: oc-java-versioning, initialShardCount: 8, replicationFactor: 3}
+  allowExtraAuthorities: # storm clients dial the short name; every implementation refuses an unlisted authority
+    - chaos-beta:6648
+# kind `dp` kernel has no legacy iptables filter table: the daemon must use iptables-nft (deploy/continuous/chaos-daemon-nft),
+# else no NetworkChaos (partition, netem) is ever injected.
+chaos-mesh:
+  chaosDaemon:
+    image: {tag: v2.8.4-nft}
