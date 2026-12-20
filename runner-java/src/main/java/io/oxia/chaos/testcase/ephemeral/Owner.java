@@ -22,6 +22,7 @@ import io.oxia.client.api.OxiaClientBuilder;
 import io.oxia.client.api.PutResult;
 import io.oxia.client.api.SyncOxiaClient;
 import io.oxia.client.api.Version;
+import io.oxia.client.api.exceptions.SessionDoesNotExistException;
 import io.oxia.client.api.options.PutOption;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -60,6 +61,8 @@ import org.slf4j.bridge.SLF4JBridgeHandler;
 final class Owner implements AutoCloseable {
 
   private static final String READY = "READY";
+  private static final String SESSION_DOES_NOT_EXIST =
+      SessionDoesNotExistException.class.getSimpleName();
   private static final Set<PutOption> EPHEMERAL = Set.of(PutOption.AsEphemeralRecord);
   private static final List<String> JVM_OPTIONS =
       List.of(
@@ -118,6 +121,9 @@ final class Owner implements AutoCloseable {
         new ArrayList<>(
             List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString()));
     command.addAll(JVM_OPTIONS);
+    // Log every acknowledged keep-alive, so an expired session can be told apart from an owner
+    // whose keep-alives stopped reaching the leader.
+    command.add("-Dorg.slf4j.simpleLogger.log.io.oxia.client.session.Session=debug");
     command.addAll(
         List.of(
             "-cp",
@@ -211,10 +217,17 @@ final class Owner implements AutoCloseable {
     requests.println(request);
     final String[] parts = awaitReply(replyTimeout, request).split(" ", -1);
     if ("ERR".equals(parts[0])) {
-      throw new OwnerOperationException(
-          clientIdentifier,
-          Boolean.parseBoolean(parts[1]),
-          new String(Base64.getDecoder().decode(parts[2]), StandardCharsets.UTF_8));
+      final String message =
+          new String(Base64.getDecoder().decode(parts[2]), StandardCharsets.UTF_8);
+      // Oxia expired the owner's session: its keep-alives stopped reaching the leader for a
+      // session timeout, which faults can cause while the owner runs. Its records are in the same
+      // unknown state as a lost owner's.
+      if (message.contains(SESSION_DOES_NOT_EXIST)) {
+        close();
+        throw new OwnerUnavailableException(
+            clientIdentifier, "lost its session during: " + request + ": " + message);
+      }
+      throw new OwnerOperationException(clientIdentifier, Boolean.parseBoolean(parts[1]), message);
     }
     return parts;
   }
