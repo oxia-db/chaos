@@ -85,9 +85,9 @@ of every namespace serves a range scan. Takes a dict with root and name. */}}
       resources:
         requests:
           cpu: 10m
-          memory: 32Mi
-        limits:
           memory: 64Mi
+        limits:
+          memory: 512Mi
 {{- end }}
 
 {{/* Workflow template body that injects one pipeline stage's fault once. Takes a dict with root and stage. */}}
