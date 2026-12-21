@@ -60,10 +60,14 @@ $K delete workflow --all >/dev/null 2>&1
 $K delete networkchaos --all >/dev/null 2>&1; $K delete deploy storm --ignore-not-found >/dev/null 2>&1
 
 cd $CHAOS
-jq --arg t "$TAG" '.beta.imageTag=$t' .work/oxia-channels.json > .work/p && mv .work/p .work/oxia-channels.json
+# Pin the beta channel to the image under test; make up reuses this plan (REUSE_CHANNEL_PLAN) instead of resolving nightly-beta
+mkdir -p .work
+jq --arg t "$TAG" '{beta: (.beta + {imageTag: $t, resolveDigest: false})}' ../config/oxia-channels.json > .work/oxia-channels.json || { log "channel plan failed"; exit 1; }
 ARGS="CLUSTER_NAME=$CLUSTER KUBE_CONTEXT=$KUBE_CONTEXT RELEASE_NAME=chaos CHANNELS=beta WORKLOAD_PROFILE=nasty CHAOS_PROFILE=$(q .faults.workflow) REUSE_CHANNEL_PLAN=true PRELOAD_DEPENDENCY_IMAGES=false WORKFLOW_TIMEOUT_SECONDS=7200 RUNNER_TIMEOUT_SECONDS=9000"
 log "deploy $TAG: $N servers ($IMPL), cases: $CASES"
 make up $ARGS HELM_ARGS="-f $R/values.yaml $VX" > $R/run.log 2>&1 || { log "deploy failed"; echo "deploy failed" > $R/checks.txt; exit 1; }
+DEPLOYED=$($K get sts chaos-beta -o jsonpath='{.spec.template.spec.containers[0].image}')
+[ "$DEPLOYED" = "oxia/oxia:$TAG" ] || { log "deploy ran $DEPLOYED, not oxia/oxia:$TAG"; echo "env: servers run $DEPLOYED, not the image under test" > $R/checks.txt; exit 1; }
 for o in $(q '.faults.overlays[]'); do $K apply -f $L/scenarios/$o >> $R/run.log 2>&1; done
 log "deployed, workload running"
 
