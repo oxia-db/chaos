@@ -28,7 +28,7 @@ deploy/continuous/start.sh "$(git -C $OXIA_SRC rev-parse --short origin/main)" m
 
 Results go to `$RUNS_DIR/<NNN>-<scenario>/` (default `~/chaos-runs`); `$RUNS_DIR/state` describes the latest run, and `exit` appears in the run directory when it ends. `image.txt` records the base image, the tag and the harness commit (`-dirty` with local changes).
 
-`db_digest` prints one line per shard: `commit_offset`, the replicated `checksum`, `keys`/`digest` (FNV-1a over every key and value of a full list) and `raw_keys`/`raw_digest` (FNV-1a over the raw store keys only). It reads both the Go (Pebble) and the Rust formats. `replica-check.sh` compares `checksum`, `raw_keys` and `raw_digest`. Build it from an oxia checkout with `tools/db_digest.rs` copied to `crates/oxia-dataserver/examples/` and `cargo build --release --example db_digest -p oxia-dataserver`.
+`db_digest` prints one line per shard: `commit_offset`, the replicated `checksum`, `keys`/`digest` (FNV-1a over every key and value of a full list) and `raw_keys`/`raw_digest` (FNV-1a over the raw store keys only). It reads both the Go (Pebble) and the Rust formats. `replica-check.sh` compares `checksum`, `raw_keys` and `raw_digest`. Build it from an oxia checkout at `c0ba49cb` (it uses the crate layout before oxia-db/oxia#2232) with `tools/db_digest.rs` copied to `crates/oxia-dataserver/examples/` and `cargo build --release --example db_digest -p oxia-dataserver`; the binary reads databases written by later versions as long as the on-disk formats don't change.
 
 ## Checks
 
