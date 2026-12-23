@@ -28,6 +28,14 @@ TLSF="--tls-cert-file=/etc/oxia/tls/tls.crt --tls-key-file=/etc/oxia/tls/tls.key
 if [ "$1" = "health" ] && [ -n "$OXIA_CHAOS_TLS" ]; then
   exec /oxia/bin/oxia-go "$@" $TLSF
 fi
+# The probes of the Oxia pods (no --host) exec the check: a child of this shell, orphaned when the kubelet
+# kills a probe that timed out, would be left a zombie of the coordinator, the container's init.
+if [ "$1" = "health" ]; then
+  case " $* " in
+    *" --host="*) ;;
+    *) exec /oxia/bin/oxia-go "$@" ;;
+  esac
+fi
 # Elsewhere (the chaos workflow's health-check pods) a failed plaintext check is retried over mTLS.
 if [ "$1" = "health" ]; then
   /oxia/bin/oxia-go "$@" 2>/dev/null && exit 0
