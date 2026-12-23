@@ -228,10 +228,18 @@ correctness:
 	@set -eu; \
 	for channel in $$(jq --raw-output 'keys_unsorted[]' '$(CHANNEL_PLAN)'); do \
 		release="$(RELEASE_NAME)-$$channel"; \
-		$(KUBECTL) --context $(KUBE_CONTEXT) --namespace $(NAMESPACE) wait \
-			--for=condition=Ready pod \
-			--selector="app.kubernetes.io/instance=$$release,app.kubernetes.io/component=runner" \
-			--timeout=3m; \
+		selector="app.kubernetes.io/instance=$$release,app.kubernetes.io/component=runner"; \
+		deadline=$$(( $$(date +%s) + 180 )); \
+		while :; do \
+			jobs=$$($(KUBECTL) --context $(KUBE_CONTEXT) --namespace $(NAMESPACE) get jobs --selector="$$selector" \
+				--output=jsonpath='{range .items[*]}{.metadata.name} {.status.ready} {.status.succeeded} {.status.conditions[?(@.type=="Failed")].status}{"\n"}{end}'); \
+			failed=$$(echo "$$jobs" | awk '$$NF == "True" {print $$1}'); \
+			if [ -n "$$failed" ]; then echo "Runner jobs failed: $$failed" >&2; exit 1; fi; \
+			waiting=$$(echo "$$jobs" | awk 'NF && !(($$2 + 0) >= 1 || ($$3 + 0) >= 1) {print $$1}'); \
+			if [ -n "$$jobs" ] && [ -z "$$waiting" ]; then break; fi; \
+			if [ $$(date +%s) -ge $$deadline ]; then echo "Runner jobs not started for $$channel: $${waiting:-none found}" >&2; exit 1; fi; \
+			sleep 5; \
+		done; \
 	done; \
 	$(KUBECTL) --context $(KUBE_CONTEXT) --namespace $(NAMESPACE) delete workflows \
 		--selector=app.kubernetes.io/component=correctness \
