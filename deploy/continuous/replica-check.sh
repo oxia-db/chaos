@@ -6,7 +6,8 @@ echo "servers in the coordinator config: $MEMBERS"
 K="kubectl --context ${KUBE_CONTEXT:-kind-dp} -n oxia-chaos"
 D=${REPLICA_DIR:?}
 rm -rf $D; mkdir -p $D
-N=$($K get sts chaos-beta -o jsonpath='{.spec.replicas}')
+# The coordinator's members, not the StatefulSet's replicas: a second check finds it scaled to 0 by the first
+N=$(echo $MEMBERS | wc -w)
 IMG=$($K get sts chaos-beta -o jsonpath="{.spec.template.spec.containers[0].image}")
 for i in $(seq 0 $((N-1))); do $K logs -f chaos-beta-$i -c server > $D/server-$i.log 2>&1 & done
 $K scale sts chaos-beta --replicas=0
@@ -30,7 +31,8 @@ spec:
 $MOUNTS  volumes:
 $VOLS
 POD
-$K wait --for=condition=Ready pod/replica-check --timeout=120s
+# Long enough for a kube-scheduler that is restarting: on a loaded node it loses its lease and comes back minutes later
+$K wait --for=condition=Ready pod/replica-check --timeout=600s
 for i in $(seq 0 $((N-1))); do mkdir -p $D/p$i; $K exec replica-check -- tar -C /d$i -cf - db | tar -C $D/p$i -xf -; done
 $K delete pod replica-check --wait=false
 cd "$(dirname "$0")"
