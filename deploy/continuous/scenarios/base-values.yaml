@@ -31,3 +31,9 @@ oxia-cluster:
 chaos-mesh:
   chaosDaemon:
     image: {tag: v2.8.4-nft}
+# The partitions and netem above can stop an ephemeral owner's heartbeats while its own requests succeed: the server
+# then rightly expires the session before the case's lower bound, so the case doesn't check that bound here (run 111).
+runners:
+  java:
+    env:
+      - {name: OXIA_CHAOS_EPHEMERAL_EARLY_EXPIRY, value: "off"}

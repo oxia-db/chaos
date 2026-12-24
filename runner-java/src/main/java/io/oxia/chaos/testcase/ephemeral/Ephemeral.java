@@ -71,6 +71,16 @@ public final class Ephemeral implements TestCase {
   private static final Duration MAX_RETRY_DELAY = Duration.ofSeconds(5);
   private static final Duration OBSERVER_ATTEMPT_TIMEOUT = Duration.ofSeconds(10);
   private static final Duration DRAIN_POLL_INTERVAL = Duration.ofSeconds(1);
+
+  /**
+   * Whether a crashed owner's records are checked against the lower bound of the session timeout.
+   * The bound needs the owner's heartbeats to have kept succeeding, which the case can only infer
+   * from its own requests: a network fault on the heartbeats' path alone stops them unseen, and the
+   * server then rightly expires the session early. Scenarios that inject such faults turn the
+   * check off with {@code OXIA_CHAOS_EPHEMERAL_EARLY_EXPIRY=off}.
+   */
+  private static final boolean EARLY_EXPIRY_CHECKED =
+      !"off".equals(System.getenv("OXIA_CHAOS_EPHEMERAL_EARLY_EXPIRY"));
   private static final double PUT_THRESHOLD = 0.45;
   private static final double OWNER_GET_THRESHOLD = PUT_THRESHOLD + 0.20;
   private static final double GET_THRESHOLD = OWNER_GET_THRESHOLD + 0.25;
@@ -456,7 +466,8 @@ public final class Ephemeral implements TestCase {
     }
     slot.owner = null;
     final boolean checkEarlyExpiry =
-        checksEarlyExpiry(
+        EARLY_EXPIRY_CHECKED
+            && checksEarlyExpiry(
             mode,
             faulted ? Optional.of(Duration.ofNanos(ended - lastFaultNanos)) : Optional.empty(),
             settings.sessionTimeout());
