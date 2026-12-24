@@ -44,8 +44,10 @@ export K L R N
 [ -f $L/image/tls/tls.crt ] || $L/image/gen-tls.sh >/dev/null || { echo "gen-tls failed (needs openssl)"; exit 1; }
 docker build -q --build-arg BASE=$BASE --build-arg IMPL_DEFAULT=$IMPL -t oxia/oxia:$TAG $L/image > /dev/null || { echo "image build failed"; exit 1; }
 kind load docker-image oxia/oxia:$TAG --name $CLUSTER > /dev/null
-# Drop the images no container uses, the earlier runs' tags among them, so they don't pile up on the node's disk
-docker exec $CLUSTER-control-plane crictl rmi --prune > /dev/null 2>&1 || log "crictl rmi --prune failed"
+# Drop the earlier runs' oxia tags and the untagged layers, so they don't pile up on the node's disk. Not
+# `crictl rmi --prune`: it also drops the images loaded for this run (the new tag, the Java runner), which no
+# container uses yet and no registry can give back. An image a container still uses is refused and kept.
+docker exec $CLUSTER-control-plane sh -c "crictl images | awk -v tag=$TAG 'NR > 1 && ((\$1 == \"docker.io/oxia/oxia\" && \$2 != tag) || \$2 == \"<none>\") {print \$3}' | xargs -r crictl rmi" > /dev/null 2>&1
 
 # Values: the base nasty values, with the scenario's servers, namespaces and duration
 cp $BASE_VALUES $R/values.yaml
