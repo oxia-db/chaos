@@ -16,6 +16,22 @@ ALL_CASES="basic-kv ephemeral secondary-index sequences notification versioning"
 mkdir -p $R
 log() { echo "$(date -u +%H:%M:%S) $*" >> $R/timeline.log; }
 q() { $YQ "$@" $SC; }
+# Removes the release and its data: the PVCs, their PVs and, through local-path-provisioner, the host
+# directories, waiting until the node has none of them left, so each run starts on fresh volumes and a
+# finished run leaves nothing on the node's disk.
+wipe_data() {
+  helm --kube-context $KUBE_CONTEXT -n oxia-chaos uninstall chaos-beta --wait >/dev/null 2>&1
+  $K delete pvc -l app.kubernetes.io/instance=chaos-beta --wait=true --timeout=180s >/dev/null 2>&1
+  local pvs dirs
+  for _ in $(seq 1 90); do
+    pvs=$(kubectl --context $KUBE_CONTEXT get pv -o jsonpath='{range .items[?(@.spec.claimRef.namespace=="oxia-chaos")]}{.metadata.name} {end}')
+    dirs=$(docker exec $CLUSTER-control-plane sh -c 'ls -A /var/local-path-provisioner 2>/dev/null | grep -c _oxia-chaos_')
+    [ -z "$pvs" ] && [ "$dirs" = 0 ] && { log "data wiped ($1)"; return 0; }
+    sleep 2
+  done
+  log "data not wiped ($1): pvs=[$pvs] dirs=$dirs"
+  return 1
+}
 
 N=$(q .servers.count); IMPL=$(q .servers.impl); DUR=$(q .workload.duration)
 SHARDS=$(q .namespaces.shards); RF=$(q .namespaces.rf)
@@ -53,8 +69,7 @@ echo "base=$BASE id=$(docker image inspect -f {{.Id}} $BASE | cut -c8-19) tag=$T
 
 # Reset
 for o in $(q '.faults.overlays[]') nasty-overlay.yaml; do $K delete -f $L/scenarios/$o --ignore-not-found >/dev/null 2>&1; done
-helm --kube-context $KUBE_CONTEXT -n oxia-chaos uninstall chaos-beta --wait >/dev/null 2>&1
-$K delete pvc -l app.kubernetes.io/instance=chaos-beta --wait=true >/dev/null 2>&1
+wipe_data reset || { echo "env: the data of the previous run could not be wiped" > $R/checks.txt; exit 1; }
 $K delete cm chaos-beta-status --ignore-not-found >/dev/null 2>&1
 $K delete workflow --all >/dev/null 2>&1
 $K delete networkchaos --all >/dev/null 2>&1; $K delete deploy storm --ignore-not-found >/dev/null 2>&1
@@ -217,6 +232,12 @@ rm -rf $R/replica/p*
 EXPECTED=$(( $(echo $CASES | wc -w) * SHARDS + EXTRA_SHARDS ))
 if echo "$REP" | grep -q "^shards compared: $EXPECTED, diverged: 0, lagging: 0"; then check replicas "$REP" ok
 else check replicas "${REP:-replica check failed} (expected $EXPECTED shards; replica.txt)" fail; fi
+
+# teardown: leave nothing on the node's disk. A run whose replicas differ keeps its volumes for the
+# investigation; the next run's reset wipes them.
+if echo " $FAILED " | grep -q " replicas "; then log "data kept for the investigation of the replicas"
+elif wipe_data teardown; then check teardown "release, PVCs, PVs and host directories removed" ok
+else check teardown "volumes still on the node after 180s (timeline.log)" fail; fi
 
 VERDICT=PASS; [ -n "$FAILED" ] && VERDICT="FAIL:$FAILED"
 cat > $R/meta <<EOF
