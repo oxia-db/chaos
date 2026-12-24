@@ -44,6 +44,8 @@ export K L R N
 [ -f $L/image/tls/tls.crt ] || $L/image/gen-tls.sh >/dev/null || { echo "gen-tls failed (needs openssl)"; exit 1; }
 docker build -q --build-arg BASE=$BASE --build-arg IMPL_DEFAULT=$IMPL -t oxia/oxia:$TAG $L/image > /dev/null || { echo "image build failed"; exit 1; }
 kind load docker-image oxia/oxia:$TAG --name $CLUSTER > /dev/null
+# Drop the images no container uses, the earlier runs' tags among them, so they don't pile up on the node's disk
+docker exec $CLUSTER-control-plane crictl rmi --prune > /dev/null 2>&1 || log "crictl rmi --prune failed"
 
 # Values: the base nasty values, with the scenario's servers, namespaces and duration
 cp $BASE_VALUES $R/values.yaml
