@@ -9,6 +9,16 @@ rm -rf $D; mkdir -p $D
 # The coordinator's members, not the StatefulSet's replicas: a second check finds it scaled to 0 by the first
 N=$(echo $MEMBERS | wc -w)
 IMG=$($K get sts chaos-beta -o jsonpath="{.spec.template.spec.containers[0].image}")
+# A data server that restarted just before the check is still catching up: wait for the coordinator to mark every
+# shard's whole ensemble caught up, so that the comparison doesn't report its catch-up as lag
+for _ in $(seq 1 60); do
+  status=$($K get cm chaos-beta-status -o jsonpath='{.data.status}' 2>/dev/null)
+  shards=$(echo "$status" | grep -cE "^ {16}term:")
+  caught_up=$(echo "$status" | grep -cE "^ {16}ensembleCaughtUp: true")
+  [ "$shards" -gt 0 ] && [ "$caught_up" -ge "$shards" ] && break
+  sleep 5
+done
+echo "ensembles caught up before the check: $caught_up/$shards"
 for i in $(seq 0 $((N-1))); do $K logs -f chaos-beta-$i -c server > $D/server-$i.log 2>&1 & done
 $K scale sts chaos-beta --replicas=0
 $K wait --for=delete pod -l app.kubernetes.io/component=server --timeout=300s
