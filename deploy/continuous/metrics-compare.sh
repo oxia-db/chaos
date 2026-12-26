@@ -9,13 +9,14 @@ comm -23 $D/go.fam $D/rust.fam | while read f t; do
   case $f in
     go_*|promhttp_*|oxia_server_kv_pebble_*) echo "DOCUMENTED go-only $f" ;;
     process_*) echo "KNOWN-GAP $f go-only (dashboards/oxia-containers.json reads it)" ;;
+    oxia_server_wal_*) echo "KNOWN-GAP $f go-only (the Rust log is fanwal, with fanwal_* metrics; oxia-nodes, oxia-shards and oxia-overview read it)" ;;
     *_milliseconds) grep -q "^${f%_milliseconds}_seconds " $D/rust.fam && echo "DOCUMENTED go-only $f, in seconds in Rust (D47)" || echo "UNEXPECTED go-only $f $t" ;;
     *) echo "UNEXPECTED go-only $f $t" ;;
   esac
 done
 comm -13 $D/go.fam $D/rust.fam | while read f t; do
   case $f in
-    roble_*) echo "DOCUMENTED rust-only $f" ;;
+    roble_*|fanwal_*) echo "DOCUMENTED rust-only $f" ;;
     oxia_server_*|oxia_dataserver_*) echo "DOCUMENTED rust-only $f (exported from zero; Go once first recorded)" ;;
     *) echo "UNEXPECTED rust-only $f $t" ;;
   esac
