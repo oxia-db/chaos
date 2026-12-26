@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # Compares the /metrics of the Go and the Rust data servers (dir with go-*.txt and rust-*.txt).
-# Prints DOCUMENTED, KNOWN-GAP and UNEXPECTED lines; an UNEXPECTED line is a difference that
-# docs/rust/4-compatibility.md doesn't explain.
+# Prints DOCUMENTED, KNOWN, KNOWN-GAP and UNEXPECTED lines. docs/rust/4-compatibility.md explains only the DOCUMENTED
+# differences; a KNOWN-GAP is a metric that a dashboard still reads.
 D=$1
 fam() { cat $D/$1-*.txt | awk '/^# TYPE/ {print $3, $4}' | sort -u; }
 fam go > $D/go.fam; fam rust > $D/rust.fam
 comm -23 $D/go.fam $D/rust.fam | while read f t; do
   case $f in
     go_*|promhttp_*|oxia_server_kv_pebble_*) echo "DOCUMENTED go-only $f" ;;
-    process_*) echo "KNOWN-GAP $f go-only (dashboards/oxia-containers.json reads it)" ;;
     oxia_server_wal_*) echo "KNOWN-GAP $f go-only (the Rust log is fanwal, with fanwal_* metrics; oxia-nodes, oxia-shards and oxia-overview read it)" ;;
     *_milliseconds) grep -q "^${f%_milliseconds}_seconds " $D/rust.fam && echo "DOCUMENTED go-only $f, in seconds in Rust (D47)" || echo "UNEXPECTED go-only $f $t" ;;
     *) echo "UNEXPECTED go-only $f $t" ;;
@@ -16,7 +15,8 @@ comm -23 $D/go.fam $D/rust.fam | while read f t; do
 done
 comm -13 $D/go.fam $D/rust.fam | while read f t; do
   case $f in
-    roble_*|fanwal_*) echo "DOCUMENTED rust-only $f" ;;
+    roble_*) echo "DOCUMENTED rust-only $f" ;;
+    fanwal_*) echo "KNOWN rust-only $f (the log's own metrics; docs/rust/4-compatibility.md doesn't name them yet)" ;;
     oxia_server_*|oxia_dataserver_*) echo "DOCUMENTED rust-only $f (exported from zero; Go once first recorded)" ;;
     *) echo "UNEXPECTED rust-only $f $t" ;;
   esac

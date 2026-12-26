@@ -127,6 +127,19 @@ timeline() {
 }
 timeline & TL=$!
 
+# The coordinators' logs, streamed across their restarts: one that loses its lease exits, and `kubectl logs --previous`
+# has only the last of them
+coordinator_logs() {
+  local f=$R/coordinator-stream/$1.log since=""
+  while :; do
+    $K logs -f $1 -c coordinator --timestamps ${since:+--since-time=$since} >> $f 2>/dev/null
+    since=$(tail -1 $f | cut -d' ' -f1)
+    sleep 2
+  done
+}
+mkdir -p $R/coordinator-stream; CL=""
+for i in $(seq 0 $((N-1))); do coordinator_logs chaos-beta-$i & CL="$CL $!"; done
+
 make correctness-test $ARGS HELM_ARGS="-f $R/values.yaml $VX" >> $R/run.log 2>&1; RC1=$?
 make test $ARGS HELM_ARGS="-f $R/values.yaml $VX" >> $R/run.log 2>&1; RC2=$?
 killtree() { local c; for c in $(pgrep -P $1); do killtree $c; done; kill $1 2>/dev/null; }
@@ -186,10 +199,13 @@ if grep -qiE "PROTOCOL_ERROR|protocol error" $R/connection-failures.txt; then
 else
   check http2 "no protocol errors; $NCF failed connections logged" ok
 fi
-# client side: a GOAWAY / PROTOCOL_ERROR seen by a Java runner (the server-side check above misses these)
+# client side: a GOAWAY / PROTOCOL_ERROR seen by a Java runner (the server-side check above misses these). GRACEFUL is
+# a call that met a server on its way down: a pod kill stops it gracefully, and its GOAWAY then has no error
 grep -HiE "GOAWAY|PROTOCOL_ERROR" $R/runner-*.log 2>/dev/null > $R/client-h2.txt
-NCH=$(wc -l < $R/client-h2.txt)
-[ "$NCH" = 0 ] && check client-h2 "no GOAWAY/PROTOCOL_ERROR in runner logs" ok || check client-h2 "$NCH GOAWAY/PROTOCOL_ERROR lines in runner logs (client-h2.txt): $(head -1 $R/client-h2.txt | cut -c1-300)" fail
+GRACEFUL="GOAWAY shut down transport. HTTP/2 error code: NO_ERROR"
+NGR=$(grep -cF "$GRACEFUL" $R/client-h2.txt)
+NCH=$(grep -cvF "$GRACEFUL" $R/client-h2.txt)
+[ "$NCH" = 0 ] && check client-h2 "no GOAWAY/PROTOCOL_ERROR in runner logs, past $NGR of a graceful stop" ok || check client-h2 "$NCH GOAWAY/PROTOCOL_ERROR lines in runner logs (client-h2.txt): $(grep -m1 -vF "$GRACEFUL" $R/client-h2.txt | cut -c1-300)" fail
 # environment: a VM reboot during the run makes the verdicts meaningless
 [ "$(cat /proc/sys/kernel/random/boot_id)" = "$BOOT0" ] && check env "no VM reboot during the run" ok || check env "VM rebooted during the run (journalctl --list-boots): not an Oxia verdict" fail
 # gRPC transport lines in the server logs, per pod (informational, except a handler panic)
@@ -236,6 +252,8 @@ rm -rf $R/replica/p*
 EXPECTED=$(( $(echo $CASES | wc -w) * SHARDS + EXTRA_SHARDS ))
 if echo "$REP" | grep -q "^shards compared: $EXPECTED, diverged: 0, lagging: 0"; then check replicas "$REP" ok
 else check replicas "${REP:-replica check failed} (expected $EXPECTED shards; replica.txt)" fail; fi
+for p in $CL; do killtree $p; done; wait $CL 2>/dev/null
+gzip -f $R/coordinator-stream/*.log
 
 # teardown: leave nothing on the node's disk. A run whose replicas differ keeps its volumes for the
 # investigation; the next run's reset wipes them.

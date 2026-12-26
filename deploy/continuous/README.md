@@ -26,7 +26,7 @@ export DB_DIGEST=~/bin/db_digest      # built from oxia: see below
 deploy/continuous/start.sh "$(git -C $OXIA_SRC rev-parse --short origin/main)" mixed-nasty
 ```
 
-Results go to `$RUNS_DIR/<NNN>-<scenario>/` (default `~/chaos-runs`); `$RUNS_DIR/state` describes the latest run, and `exit` appears in the run directory when it ends. `image.txt` records the base image, the tag and the harness commit (`-dirty` with local changes).
+Results go to `$RUNS_DIR/<NNN>-<scenario>/` (default `~/chaos-runs`); `$RUNS_DIR/state` describes the latest run, and `exit` appears in the run directory when it ends. `image.txt` records the base image, the tag and the harness commit (`-dirty` with local changes), and `coordinator-stream/` has the logs of every coordinator, across its restarts.
 
 `db_digest` prints one line per shard: `commit_offset`, the replicated `checksum`, `keys`/`digest` (FNV-1a over every key and value of a full list) and `raw_keys`/`raw_digest` (FNV-1a over the raw store keys only). It reads both the Go (Pebble) and the Rust formats. `replica-check.sh` compares `checksum`, `raw_keys` and `raw_digest`. Build it from an oxia checkout at `c0ba49cb` (it uses the crate layout before oxia-db/oxia#2232) with `tools/db_digest.rs` copied to `crates/oxia-dataserver/examples/` and `cargo build --release --example db_digest -p oxia-dataserver`; the binary reads databases written by later versions as long as the on-disk formats don't change.
 
@@ -37,7 +37,7 @@ A run fails when any of these fails:
 1. **verdicts**: every case ends with `chaos case passed` and a passed final checkpoint.
 2. **processes**: one server process per pod and no zombie process on the node (`zombies.txt` names each zombie's parent).
 3. **crashes**: no server exit other than a kill's (0, 137, 143), no panic in a server log.
-4. **http2**: no HTTP/2 protocol error in the servers' logs, and no `GOAWAY`/`PROTOCOL_ERROR` seen by a runner (`client-h2.txt`).
+4. **http2**: no HTTP/2 protocol error in the servers' logs, and no `GOAWAY`/`PROTOCOL_ERROR` seen by a runner (`client-h2.txt`), past the `NO_ERROR` GOAWAY of a server that a pod kill stops gracefully.
 5. **grpc**: no handler panic.
 6. **metrics** (mixed scenarios): same metric families, labels and buckets past the documented Go/Rust differences.
 7. **replicas**: every shard compared on all its replicas (count must match), none diverged or lagging.
