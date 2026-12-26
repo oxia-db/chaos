@@ -133,7 +133,8 @@ coordinator_logs() {
   local f=$R/coordinator-stream/$1.log since=""
   while :; do
     $K logs -f $1 -c coordinator --timestamps ${since:+--since-time=$since} >> $f 2>/dev/null
-    since=$(tail -1 $f | cut -d' ' -f1)
+    # Not the last line as it is: kubectl also writes "unable to retrieve container logs" to it, with no time
+    since=$(grep -oE "^[0-9-]+T[0-9:.]+Z" $f | tail -1)
     sleep 2
   done
 }
