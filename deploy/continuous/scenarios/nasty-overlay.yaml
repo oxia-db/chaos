@@ -1,0 +1,32 @@
+# IOChaos (nasty-io) removed 2026-12-19: on kind `dp` toda cannot start (/dev/fuse under cgroup v2), it never injected.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Schedule
+metadata: {name: nasty-network, namespace: oxia-chaos}
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  historyLimit: 5
+  type: NetworkChaos
+  networkChaos:
+    action: netem
+    mode: one
+    selector: {namespaces: [oxia-chaos], labelSelectors: {app.kubernetes.io/component: server, app.kubernetes.io/instance: chaos-beta}}
+    duration: 90s
+    delay: {latency: 30ms, jitter: 30ms, correlation: "25"}
+    loss: {loss: "3", correlation: "25"}
+    duplicate: {duplicate: "1", correlation: "25"}
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Schedule
+metadata: {name: nasty-cpu, namespace: oxia-chaos}
+spec:
+  schedule: "*/6 * * * *"
+  concurrencyPolicy: Forbid
+  historyLimit: 5
+  type: StressChaos
+  stressChaos:
+    mode: one
+    selector: {namespaces: [oxia-chaos], labelSelectors: {app.kubernetes.io/component: server, app.kubernetes.io/instance: chaos-beta}}
+    containerNames: [server]
+    duration: 120s
+    stressors: {cpu: {workers: 2, load: 90}}

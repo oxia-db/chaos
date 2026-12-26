@@ -119,6 +119,32 @@ class NotificationCheckerTest {
   }
 
   @Test
+  void aNewKeyPutTwiceInOneBatchIsNotifiedOnceAsModified() {
+    // oxia-db/oxia#2203: a timed-out put and its retry applied in one batch; the shard keeps the
+    // batch's last notification, typed by the record's modificationsCount (1)
+    assertThat(match(ABSENT, List.of(new Put(13, 1, 2)), new KeyModified(KEY, 13)))
+        .isEqualTo(new Match(true, 13, 1, Optional.empty()));
+    assertThat(match(ABSENT, List.of(new Put(14, 2, 3)), new KeyModified(KEY, 13), modified(14)))
+        .isEqualTo(new Match(true, 14, 2, Optional.empty()));
+  }
+
+  @Test
+  void typesEveryNotificationByTheRecordModificationsCount() {
+    // KeyCreated only with modificationsCount 0, KeyModified only above it
+    assertViolation(ABSENT, List.of(new Put(13, 1, 2)), new KeyCreated(KEY, 13));
+    assertViolation(ABSENT, List.of(new Put(13, 0, 1)), new KeyModified(KEY, 13));
+    // A single attempt can't modify a key that didn't exist
+    assertViolation(ABSENT, List.of(new Put(13, 1, 1)), new KeyModified(KEY, 13));
+    // An existing key's record can't have modificationsCount 0
+    assertViolation(EXISTING, List.of(new Put(12, 0, 1)), new KeyCreated(KEY, 12));
+    // A failed attempt on an existing key is a modification
+    assertViolation(EXISTING, List.of(new Put(13, 2, 2)), new KeyCreated(KEY, 12), modified(13));
+    // Each notified failed attempt was applied, so it counts in the record's modificationsCount
+    assertViolation(
+        ABSENT, List.of(new Put(14, 1, 3)), new KeyCreated(KEY, 12), modified(13), modified(14));
+  }
+
+  @Test
   void acceptsADeleteRetriedAfterAFailedAttemptDeletedTheKey() {
     assertThat(match(EXISTING, List.of(new Delete(false, 2)), new KeyDeleted(KEY)))
         .isEqualTo(new Match(false, 10, 1, Optional.empty()));

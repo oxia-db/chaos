@@ -1,0 +1,14 @@
+# Catch-up and reconnect-storm scenarios: a short pipeline (the correctness check needs >= 1 injection);
+# the timeline steps do the rest. WAL retention 2m, so a follower cut off for 5 minutes needs a snapshot.
+chaosWorkflow:
+  pipeline:
+    baseline: 2m
+    recovery: 2m
+    stages:
+      - {name: coordinator-kill, fault: container-kill, container: coordinator, duration: 3m, interval: 1m}
+oxia-cluster:
+  server:
+    config:
+      storage:
+        wal:
+          retention: "2m"

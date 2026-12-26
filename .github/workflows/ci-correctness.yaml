@@ -114,6 +114,11 @@ jobs:
         id: runner_image
         run: make -C deploy runner-image JAVA_IMAGE="$JAVA_IMAGE"
 
+      - name: Provision Grafana dashboards
+        continue-on-error: true
+        timeout-minutes: 3
+        run: make observability-provision
+
       - name: Deploy shared environment and all Helm testcases
         id: install
         run: |
@@ -124,10 +129,6 @@ jobs:
             PRELOAD_DEPENDENCY_IMAGES=false \
             JAVA_IMAGE="$JAVA_IMAGE" \
             RUNNER_IMAGE_PULL_POLICY=Never
-
-      - name: Provision Grafana dashboards
-        continue-on-error: true
-        run: make observability-provision
 
       - name: Submit chaos workflows
         id: workflow

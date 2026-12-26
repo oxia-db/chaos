@@ -1,0 +1,44 @@
+#!/bin/sh
+# `oxia server` runs the Go or the Rust data server; every other command is Go's.
+# The choice is per pod: /data/oxia-impl (written by the chaos harness, kept with the
+# pod's data) wins, else IMPL_DEFAULT from the image: rust, go, odd-rust or even-rust.
+if [ "$1" = "server" ]; then
+  impl=$(cat /data/oxia-impl 2>/dev/null)
+  if [ -z "$impl" ]; then
+    parity=$(( ${HOSTNAME##*-} % 2 ))
+    case "$IMPL_DEFAULT" in
+      odd-rust) [ $parity -eq 1 ] && impl=rust || impl=go ;;
+      even-rust) [ $parity -eq 0 ] && impl=rust || impl=go ;;
+      *) impl=${IMPL_DEFAULT:-go} ;;
+    esac
+  fi
+  echo "oxia-chaos wrapper: data server implementation $impl" >&2
+  if [ "$impl" = rust ]; then
+    shift
+    args=""
+    for a in "$@"; do
+      [ "$a" = "--profile" ] && continue
+      args="$args $a"
+    done
+    exec /oxia/bin/oxia-rs server $args
+  fi
+fi
+# With OXIA_CHAOS_TLS set (TLS scenarios), the probes' `oxia health` speaks mTLS to the internal port.
+TLSF="--tls-cert-file=/etc/oxia/tls/tls.crt --tls-key-file=/etc/oxia/tls/tls.key --tls-trusted-ca-file=/etc/oxia/tls/ca.crt"
+if [ "$1" = "health" ] && [ -n "$OXIA_CHAOS_TLS" ]; then
+  exec /oxia/bin/oxia-go "$@" $TLSF
+fi
+# The probes of the Oxia pods (no --host) exec the check: a child of this shell, orphaned when the kubelet
+# kills a probe that timed out, would be left a zombie of the coordinator, the container's init.
+if [ "$1" = "health" ]; then
+  case " $* " in
+    *" --host="*) ;;
+    *) exec /oxia/bin/oxia-go "$@" ;;
+  esac
+fi
+# Elsewhere (the chaos workflow's health-check pods) a failed plaintext check is retried over mTLS.
+if [ "$1" = "health" ]; then
+  /oxia/bin/oxia-go "$@" 2>/dev/null && exit 0
+  exec /oxia/bin/oxia-go "$@" $TLSF
+fi
+exec /oxia/bin/oxia-go "$@"
