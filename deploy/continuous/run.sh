@@ -192,8 +192,12 @@ for i in $(seq 0 $((N-1))); do
     $K logs $p -c $c --previous 2>/dev/null | gzip > $R/$p-$c.prev.log.gz
   done
   code=$($K get pod $p -o jsonpath='{.status.containerStatuses[?(@.name=="server")].lastState.terminated.exitCode}')
-  case "$code" in ""|0|137|143) ;; *) CRASH="$CRASH $p:exit$code";; esac
   zcat $R/$p-server.log.gz $R/$p-server.prev.log.gz | grep -m3 -E "panicked at|fatal error:|SIGSEGV|stack overflow" > $R/$p-crash.txt && CRASH="$CRASH $p:panic"
+  # `oxia-rs` exits with 1 once one of its slots fails, and only the errors before that say which one, and why
+  case "$code" in ""|0|137|143) ;; *)
+    CRASH="$CRASH $p:exit$code"
+    { echo "exit $code, after these errors:"; zcat $R/$p-server.prev.log.gz | grep -E "ERROR|\bERR\b|panicked at|^Error:|slot .*(failed|stopped)" | tail -20; } >> $R/$p-crash.txt ;;
+  esac
 done
 [ "$NPROC" -eq "$N" ] && [ -z "$ZOMB" ] && check processes "$NPROC/$N server processes, no zombies; restarts: $RESTARTS" ok || check processes "$NPROC/$N server processes, zombies: ${ZOMB:-none}; restarts: $RESTARTS" fail
 [ -z "$CRASH" ] && check crashes "none (no exit other than a kill's, no panic in the logs)" ok || check crashes "$CRASH" fail
