@@ -13,6 +13,7 @@ Runs the chart's cases back to back against builds of `oxia-db/oxia` main, with 
 | `image/` | wrapper image over the oxia build: `oxia server` starts the Go or the Rust data server per pod (`IMPL_DEFAULT` rust, go, odd-rust or even-rust; `/data/oxia-impl` on the pod's volume wins), every other command is Go's |
 | `image/gen-tls.sh` | throwaway test CA and certificate for the TLS scenarios (generated on first use, git-ignored) |
 | `chaos-daemon-nft/` | Chaos Mesh 2.8.4's daemon switched to iptables-nft (kernels without the legacy `filter` table never inject NetworkChaos otherwise) |
+| `node-processes.sh` | lists the processes of the run's pods, on the kind node, for the check of the servers and the zombies |
 | `replica-check.sh` | after a run: stops the servers, copies every volume and compares each shard's replicas with `db_digest` |
 | `metrics-compare.sh` | compares the Go and the Rust servers' `/metrics` (mixed scenarios) |
 
@@ -35,7 +36,7 @@ Results go to `$RUNS_DIR/<NNN>-<scenario>/` (default `~/chaos-runs`); `$RUNS_DIR
 A run fails when any of these fails:
 
 1. **verdicts**: every case ends with `chaos case passed` and a passed final checkpoint.
-2. **processes**: one server process per pod and no zombie process on the node (`zombies.txt` names each zombie's parent).
+2. **processes**: one server process per server pod, and no zombie process in the run's pods (`zombies.txt` names each zombie's parent). Other namespaces of the node don't count.
 3. **crashes**: no server exit other than a kill's (0, 137, 143), no panic in a server log.
 4. **http2**: no HTTP/2 protocol error in the servers' logs, and no `GOAWAY`/`PROTOCOL_ERROR` seen by a runner (`client-h2.txt`), past the `NO_ERROR` GOAWAY of a server that a pod kill stops gracefully.
 5. **grpc**: no handler panic.

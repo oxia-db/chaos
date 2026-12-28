@@ -174,11 +174,15 @@ for p in $($K get pods --no-headers | awk '/chaos-java/ {print $1}'); do
 done
 [ $PASS -eq $NC ] && [ $NC -gt 0 ] && check verdicts "$PASS/$NC cases passed" ok || check verdicts "$PASS/$NC cases passed" fail
 
-# processes, zombies, crashes (an exit other than a kill's, or a panic in a log)
-NPROC=$(docker exec $CLUSTER-control-plane sh -c 'pgrep -f "oxia(-rs|-go)? server" | wc -l')
-ZOMB=$(docker exec $CLUSTER-control-plane sh -c 'for s in /proc/[0-9]*/status; do grep -q "^State:.*Z" $s 2>/dev/null && grep ^Name $s; done' | sort | uniq -c | tr '\n' ' ')
+# processes, zombies, crashes (an exit other than a kill's, or a panic in a log). Only those of the run's pods: the node
+# can have others, with an Oxia of their own
+PODS=$($K get pods -o jsonpath='{range .items[*]}{.metadata.uid}{"\n"}{end}' | tr - _ | paste -sd'|')
+docker exec -i $CLUSTER-control-plane sh -s "$PODS" < $L/node-processes.sh > $R/processes.txt
+NPROC=$(grep -cE " :: .*oxia(-rs|-go)? server" $R/processes.txt)
+ZOMB=$(awk '$3 == "Z" {print $4}' $R/processes.txt | sort | uniq -c | tr -s ' \n' ' ')
 # zombie evidence: pid, parent and the parent's cmdline (who failed to reap), for diagnosis
-docker exec $CLUSTER-control-plane sh -c 'for s in /proc/[0-9]*/status; do if grep -q "^State:.*Z" $s 2>/dev/null; then p=$(awk "/^PPid/{print \$2}" $s); echo "zombie $(awk "/^Name/{print \$2}" $s) pid=$(basename $(dirname $s)) ppid=$p parent=$(tr "\0" " " < /proc/$p/cmdline 2>/dev/null | cut -c1-200)"; fi; done' > $R/zombies.txt 2>&1
+awk 'NR == FNR {command[$1] = substr($0, index($0, " :: ") + 4); next}
+  $3 == "Z" {print "zombie", $4, "pid=" $1, "ppid=" $2, "parent=" command[$2]}' $R/processes.txt $R/processes.txt > $R/zombies.txt
 RESTARTS=$($K get pods --no-headers | awk '/^chaos-beta-[0-9]+ / {printf "%s:%s ", $1, $4}')
 CRASH=""
 for i in $(seq 0 $((N-1))); do
