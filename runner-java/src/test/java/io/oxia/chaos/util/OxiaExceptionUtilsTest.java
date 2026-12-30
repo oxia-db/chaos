@@ -69,6 +69,16 @@ class OxiaExceptionUtilsTest {
   }
 
   @Test
+  void classifiesClosedChannelOfAKilledServerAsRetryable() {
+    final OxiaUncheckedException error =
+        new OxiaUncheckedException(
+            OxiaStatusException.from(
+                Status.UNKNOWN.withDescription("channel closed").asRuntimeException()));
+
+    assertThat(OxiaExceptionUtils.isRetryable(error)).isTrue();
+  }
+
+  @Test
   void classifiesWrappedClosedResourceFailureAsRetryable() {
     final OxiaStatusException error =
         OxiaStatusException.from(

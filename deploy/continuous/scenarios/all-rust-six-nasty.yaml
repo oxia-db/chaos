@@ -1,0 +1,8 @@
+name: all-rust-six-nasty
+description: 6 Rust data servers under the Go coordinator; the same load and faults as mixed-nasty.
+servers: {count: 6, impl: rust}
+namespaces: {cases: all, shards: 8, rf: 3}
+workload: {duration: 45m}
+faults: {workflow: pipeline, overlays: [nasty-overlay.yaml]}
+timeline: []
+checks: [verdicts, processes, replicas, disk]

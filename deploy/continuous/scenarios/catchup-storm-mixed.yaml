@@ -1,0 +1,18 @@
+name: catchup-storm-mixed
+description: 6 data servers, Go on even pods, Rust on odd ones; followers cut off past the WAL retention then killed twice mid-catch-up, 40 extra clients with partitions and restarts making them reconnect at once.
+servers: {count: 6, impl: odd-rust}
+namespaces: {cases: all, shards: 8, rf: 3, extra: [{name: storm, shards: 8}]}
+workload: {duration: 45m}
+faults: {workflow: pipeline, overlays: []}
+values: catchup-storm-values.yaml
+timeline:
+  - {at: 1m, run: "./storm.sh up 10 4 25"}
+  - {at: 8m, run: "./catchup-kill.sh 1 90"}
+  - {at: 14m, run: "./client-partition.sh 60 storm"}
+  - {at: 17m, run: "./catchup-kill.sh 3 300"}
+  - {at: 26m, run: "./kill-pod.sh 0"}
+  - {at: 30m, run: "./client-partition.sh 10 all"}
+  - {at: 33m, run: "./catchup-kill.sh 2 90"}
+  - {at: 39m, run: "./client-partition.sh 60 storm"}
+after: ["./storm.sh down"]
+checks: [verdicts, processes, replicas, disk]

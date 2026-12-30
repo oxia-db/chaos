@@ -1,0 +1,24 @@
+# Server-to-server mTLS: the data servers' internal port (coordinator -> data server, leader -> follower
+# replication), the replication client and the coordinator's controller client. The public port stays
+# plaintext: the Java runner and `oxia perf` here have no TLS options. Certs are baked into the image-x
+# wrapper at /etc/oxia/tls (CA oxia-chaos-ca); OXIA_CHAOS_TLS makes the probes' `oxia health` use them.
+oxia-cluster:
+  serverEnv:
+    - {name: OXIA_CHAOS_TLS, value: "1"}
+  server:
+    config:
+      server:
+        internal:
+          tls: {enabled: true, certFile: /etc/oxia/tls/tls.crt, keyFile: /etc/oxia/tls/tls.key, trustedCaFile: /etc/oxia/tls/ca.crt, clientAuth: true}
+      replication:
+        tls: {enabled: true, certFile: /etc/oxia/tls/tls.crt, keyFile: /etc/oxia/tls/tls.key, trustedCaFile: /etc/oxia/tls/ca.crt}
+  coordinator:
+    config:
+      controller:
+        tls: {enabled: true, certFile: /etc/oxia/tls/tls.crt, keyFile: /etc/oxia/tls/tls.key, trustedCaFile: /etc/oxia/tls/ca.crt}
+chaosWorkflow:
+  pipeline:
+    baseline: 2m
+    recovery: 2m
+    stages:
+      - {name: coordinator-kill, fault: container-kill, container: coordinator, duration: 3m, interval: 1m}

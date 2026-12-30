@@ -211,6 +211,8 @@ public final class NotificationChecker implements Consumer<Notification> {
     for (final Write write : writes) {
       switch (write) {
         case final Put put -> {
+          // Whether the key existed before this put; notified failed attempts create it meanwhile
+          final boolean newKey = !exists;
           int failedAttemptsApplied = 0;
           while (true) {
             if (next == observed.size()) {
@@ -226,14 +228,10 @@ public final class NotificationChecker implements Consumer<Notification> {
               throw ViolationException.notificationMismatch(
                   key, "a version after " + versionId, describe(notification));
             }
-            if ((notification instanceof KeyCreated) == exists) {
-              throw ViolationException.notificationMismatch(
-                  key, expectedPut(exists, notified), describe(notification));
-            }
-            arrival = observed.get(next).arrival();
-            next++;
-            exists = true;
-            versionId = notified;
+            // Oxia types a notification by the record version it notifies: KeyCreated iff that
+            // record's modificationsCount is 0. A shard keeps only the last notification of a key
+            // per batch, so a put of a new key whose failed attempt was applied in the same batch
+            // is notified once, as KeyModified.
             if (notified == put.versionId()) {
               if ((notification instanceof KeyCreated) != (put.modificationsCount() == 0)) {
                 throw ViolationException.notificationMismatch(
@@ -241,8 +239,46 @@ public final class NotificationChecker implements Consumer<Notification> {
                     "a notification matching modificationsCount=" + put.modificationsCount(),
                     describe(notification));
               }
+              if (exists && put.modificationsCount() == 0) {
+                throw ViolationException.notificationMismatch(
+                    key,
+                    "modificationsCount>0 for a key that existed",
+                    describe(notification) + " with modificationsCount=0");
+              }
+              // A new key counts one modification per attempt applied before the one acknowledged
+              if (newKey
+                  && (put.modificationsCount() >= put.attempts()
+                      || put.modificationsCount() < failedAttemptsApplied)) {
+                throw ViolationException.notificationMismatch(
+                    key,
+                    "modificationsCount between "
+                        + failedAttemptsApplied
+                        + " and "
+                        + (put.attempts() - 1)
+                        + " for a new key put in "
+                        + put.attempts()
+                        + " attempt(s)",
+                    describe(notification)
+                        + " with modificationsCount="
+                        + put.modificationsCount());
+              }
+              arrival = observed.get(next).arrival();
+              next++;
+              exists = true;
+              versionId = notified;
               break;
             }
+            // A failed attempt applied before the one that succeeded modifies an existing record;
+            // for a new key it is notified as created, or as modified when earlier attempts were
+            // applied in the same batch
+            if (exists && notification instanceof KeyCreated) {
+              throw ViolationException.notificationMismatch(
+                  key, expectedPut(true, notified), describe(notification));
+            }
+            arrival = observed.get(next).arrival();
+            next++;
+            exists = true;
+            versionId = notified;
             // An attempt that failed was applied before the one that succeeded
             if (++failedAttemptsApplied >= put.attempts()) {
               throw ViolationException.notificationMismatch(

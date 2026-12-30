@@ -1,0 +1,8 @@
+name: all-rust-nasty
+description: 3 Rust data servers under the Go coordinator, the pipeline faults plus network, CPU and IO faults.
+servers: {count: 3, impl: rust}
+namespaces: {cases: all, shards: 8, rf: 3}
+workload: {duration: 45m}
+faults: {workflow: pipeline, overlays: [nasty-overlay.yaml]}
+timeline: []
+checks: [verdicts, processes, replicas, disk]

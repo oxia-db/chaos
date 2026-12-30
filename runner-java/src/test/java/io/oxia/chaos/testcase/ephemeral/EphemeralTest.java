@@ -46,6 +46,8 @@ class EphemeralTest {
   void derivesTheExpiryWindowFromTheSessionTimeout() {
     assertThat(SETTINGS.earliestExpiry()).isEqualTo(Duration.ofSeconds(15));
     assertThat(SETTINGS.expiryDeadline()).isEqualTo(Duration.ofSeconds(90));
+    assertThat(SETTINGS.quietWindow()).isEqualTo(Duration.ofSeconds(60));
+    assertThat(SETTINGS.expiryCeiling()).isEqualTo(Duration.ofSeconds(540));
     assertThat(Ephemeral.Settings.DEFAULT).isEqualTo(SETTINGS);
   }
 
@@ -128,6 +130,20 @@ class EphemeralTest {
   }
 
   @Test
+  void waitsPastTheDeadlineWhileRequestsFail() {
+    // A failover just before the scan: the new leader starts the session timeout again.
+    assertThat(crashAfterFault(10, 1, seconds(91), seconds(92), seconds(1))).isEqualTo(WAITING);
+    // A delete that commits late in a stalled cluster, with requests failing until shortly before.
+    assertThat(crashAfterFault(10, 1, seconds(168), seconds(169), seconds(59))).isEqualTo(WAITING);
+    // Requests have kept succeeding for a timeout plus slack: the records leaked.
+    assertThat(crashAfterFault(10, 1, seconds(168), seconds(169), seconds(61))).isEqualTo(LEAKED);
+    // Past the ceiling the records leaked, even under constant faults.
+    assertThat(crashAfterFault(10, 1, seconds(541), seconds(542), seconds(0))).isEqualTo(LEAKED);
+    // Before the deadline, a quiet cluster changes nothing.
+    assertThat(crashAfterFault(10, 1, seconds(80), seconds(81), seconds(300))).isEqualTo(WAITING);
+  }
+
+  @Test
   void allowsAGracefullyClosedOwnersRecordsToVanishImmediately() {
     assertThat(close(10, 0, seconds(0), seconds(1))).isEqualTo(DRAINED);
     assertThat(close(10, 3, seconds(0), seconds(1))).isEqualTo(WAITING);
@@ -146,12 +162,24 @@ class EphemeralTest {
 
   private static Ephemeral.DrainVerdict crash(
       final int expected, final int present, final Duration started, final Duration ended) {
-    return Ephemeral.judgeDrain(SETTINGS, true, expected, present, started, ended);
+    return Ephemeral.judgeDrain(
+        SETTINGS, true, expected, present, started, ended, Optional.empty());
+  }
+
+  private static Ephemeral.DrainVerdict crashAfterFault(
+      final int expected,
+      final int present,
+      final Duration started,
+      final Duration ended,
+      final Duration sinceFault) {
+    return Ephemeral.judgeDrain(
+        SETTINGS, true, expected, present, started, ended, Optional.of(sinceFault));
   }
 
   private static Ephemeral.DrainVerdict close(
       final int expected, final int present, final Duration started, final Duration ended) {
-    return Ephemeral.judgeDrain(SETTINGS, false, expected, present, started, ended);
+    return Ephemeral.judgeDrain(
+        SETTINGS, false, expected, present, started, ended, Optional.empty());
   }
 
   private static Duration seconds(final long seconds) {

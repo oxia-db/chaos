@@ -71,6 +71,17 @@ public final class Ephemeral implements TestCase {
   private static final Duration MAX_RETRY_DELAY = Duration.ofSeconds(5);
   private static final Duration OBSERVER_ATTEMPT_TIMEOUT = Duration.ofSeconds(10);
   private static final Duration DRAIN_POLL_INTERVAL = Duration.ofSeconds(1);
+
+  /**
+   * Whether a crashed owner's records are checked against the lower bound of the session timeout.
+   * The bound needs the owner's heartbeats to have kept succeeding, which the case can only infer
+   * from its own requests: a network fault on the heartbeats' path alone stops them unseen, and the
+   * server then rightly expires the session early. Scenarios that inject such faults turn the check
+   * off with {@code OXIA_CHAOS_EPHEMERAL_EARLY_EXPIRY=off}.
+   */
+  private static final boolean EARLY_EXPIRY_CHECKED =
+      !"off".equals(System.getenv("OXIA_CHAOS_EPHEMERAL_EARLY_EXPIRY"));
+
   private static final double PUT_THRESHOLD = 0.45;
   private static final double OWNER_GET_THRESHOLD = PUT_THRESHOLD + 0.20;
   private static final double GET_THRESHOLD = OWNER_GET_THRESHOLD + 0.25;
@@ -116,6 +127,22 @@ public final class Ephemeral implements TestCase {
      */
     public Duration expiryDeadline() {
       return sessionTimeout.multipliedBy(2).plus(expirySlack);
+    }
+
+    /**
+     * How long requests must have kept succeeding before records still present past the deadline
+     * count as leaked. Oxia expires a session a timeout after the later of its last keep-alive and
+     * the last leader change of its shard, then commits the delete: a leader that expired the
+     * session but could not commit the delete leaves it to a new leader, which starts the timeout
+     * again, and a stalled cluster commits late. While requests fail, the deadline waits.
+     */
+    public Duration quietWindow() {
+      return sessionTimeout.plus(expirySlack);
+    }
+
+    /** Records still present this long after the end are leaked, whatever the faults. */
+    public Duration expiryCeiling() {
+      return expiryDeadline().multipliedBy(6);
     }
   }
 
@@ -440,10 +467,11 @@ public final class Ephemeral implements TestCase {
     }
     slot.owner = null;
     final boolean checkEarlyExpiry =
-        checksEarlyExpiry(
-            mode,
-            faulted ? Optional.of(Duration.ofNanos(ended - lastFaultNanos)) : Optional.empty(),
-            settings.sessionTimeout());
+        EARLY_EXPIRY_CHECKED
+            && checksEarlyExpiry(
+                mode,
+                faulted ? Optional.of(Duration.ofNanos(ended - lastFaultNanos)) : Optional.empty(),
+                settings.sessionTimeout());
     slot.drain = new Drain(mode, owner, expected, ended, checkEarlyExpiry);
     LOGGER
         .atInfo()
@@ -528,7 +556,10 @@ public final class Ephemeral implements TestCase {
         drain.records.size(),
         present.size(),
         Duration.ofNanos(scanStarted - drain.endedNanos),
-        Duration.ofNanos(scanEnded - drain.endedNanos))) {
+        Duration.ofNanos(scanEnded - drain.endedNanos),
+        faulted
+            ? Optional.of(Duration.ofNanos(Math.max(0, scanStarted - lastFaultNanos)))
+            : Optional.empty())) {
       case EARLY_EXPIRY ->
           throw ViolationException.earlyExpiry(
               drain.owner, drain.records.size(), present.size(), elapsedMillis);
@@ -637,6 +668,8 @@ public final class Ephemeral implements TestCase {
   /**
    * Decides what one scan of an ended owner's slice means. Bounds are checked conservatively: a
    * scan proves records were already gone when it ended and were still present when it started.
+   * Past the deadline, records have leaked only once requests have kept succeeding for the quiet
+   * window ({@code sinceLastFaultAtScanStart}, empty when nothing failed), or past the ceiling.
    */
   static DrainVerdict judgeDrain(
       final Settings settings,
@@ -644,7 +677,8 @@ public final class Ephemeral implements TestCase {
       final int expected,
       final int present,
       final Duration sinceEndAtScanStart,
-      final Duration sinceEndAtScanEnd) {
+      final Duration sinceEndAtScanEnd,
+      final Optional<Duration> sinceLastFaultAtScanStart) {
     if (checkEarlyExpiry
         && present < expected
         && sinceEndAtScanEnd.compareTo(settings.earliestExpiry()) < 0) {
@@ -653,7 +687,14 @@ public final class Ephemeral implements TestCase {
     if (present == 0) {
       return DrainVerdict.DRAINED;
     }
-    if (sinceEndAtScanStart.compareTo(settings.expiryDeadline()) > 0) {
+    if (sinceEndAtScanStart.compareTo(settings.expiryCeiling()) > 0) {
+      return DrainVerdict.LEAKED;
+    }
+    final boolean quiet =
+        sinceLastFaultAtScanStart
+            .map((final Duration since) -> since.compareTo(settings.quietWindow()) > 0)
+            .orElse(true);
+    if (quiet && sinceEndAtScanStart.compareTo(settings.expiryDeadline()) > 0) {
       return DrainVerdict.LEAKED;
     }
     return DrainVerdict.WAITING;

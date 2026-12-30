@@ -17,7 +17,7 @@ FROM eclipse-temurin:25-jdk-noble AS build
 WORKDIR /workspace
 COPY gradle gradle
 COPY gradlew gradlew
-COPY settings.gradle.kts build.gradle.kts ./
+COPY settings.gradle.kts build.gradle.kts lombok.config ./
 COPY src src
 RUN ./gradlew --no-daemon installDist
 

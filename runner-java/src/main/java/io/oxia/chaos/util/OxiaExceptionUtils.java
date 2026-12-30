@@ -37,7 +37,8 @@ public final class OxiaExceptionUtils {
           "context canceled",
           "operation was cancelled",
           "resource is already closed",
-          "in fenced, should be leader");
+          "in fenced, should be leader",
+          "channel closed");
 
   private OxiaExceptionUtils() {}
 
