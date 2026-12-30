@@ -127,19 +127,19 @@ timeline() {
 }
 timeline & TL=$!
 
-# The coordinators' logs, streamed across their restarts: one that loses its lease exits, and `kubectl logs --previous`
-# has only the last of them
-coordinator_logs() {
-  local f=$R/coordinator-stream/$1.log since=""
+# The logs of the servers and coordinators, streamed across their restarts: `kubectl logs --previous` has only the last of
+# them, so a kill hides that a server had ended by itself before, and a deleted pod takes both along
+stream_logs() {  # <pod> <container>
+  local f=$R/$2-stream/$1.log since=""
   while :; do
-    $K logs -f $1 -c coordinator --timestamps ${since:+--since-time=$since} >> $f 2>/dev/null
+    $K logs -f $1 -c $2 --timestamps ${since:+--since-time=$since} >> $f 2>/dev/null
     # Not the last line as it is: kubectl also writes "unable to retrieve container logs" to it, with no time
     since=$(grep -oE "^[0-9-]+T[0-9:.]+Z" $f | tail -1)
     sleep 2
   done
 }
-mkdir -p $R/coordinator-stream; CL=""
-for i in $(seq 0 $((N-1))); do coordinator_logs chaos-beta-$i & CL="$CL $!"; done
+mkdir -p $R/coordinator-stream $R/server-stream; CL=""
+for i in $(seq 0 $((N-1))); do for c in server coordinator; do stream_logs chaos-beta-$i $c & CL="$CL $!"; done; done
 
 make correctness-test $ARGS HELM_ARGS="-f $R/values.yaml $VX" >> $R/run.log 2>&1; RC1=$?
 make test $ARGS HELM_ARGS="-f $R/values.yaml $VX" >> $R/run.log 2>&1; RC2=$?
@@ -192,7 +192,8 @@ for i in $(seq 0 $((N-1))); do
     $K logs $p -c $c --previous 2>/dev/null | gzip > $R/$p-$c.prev.log.gz
   done
   code=$($K get pod $p -o jsonpath='{.status.containerStatuses[?(@.name=="server")].lastState.terminated.exitCode}')
-  zcat $R/$p-server.log.gz $R/$p-server.prev.log.gz | grep -m3 -E "panicked at|fatal error:|SIGSEGV|stack overflow" > $R/$p-crash.txt && CRASH="$CRASH $p:panic"
+  # A server ends itself by a panic, also when a slot fails or its store takes no more changes: why is in the lines around it
+  { cat $R/server-stream/$p.log; zcat $R/$p-server.log.gz $R/$p-server.prev.log.gz; } | grep -m3 -B3 -A1 -E "panicked at|fatal error:|SIGSEGV|stack overflow" > $R/$p-crash.txt && CRASH="$CRASH $p:panic"
   # `oxia-rs` exits with 1 once one of its slots fails, and only the errors before that say which one, and why
   case "$code" in ""|0|137|143) ;; *)
     CRASH="$CRASH $p:exit$code"
@@ -262,7 +263,7 @@ EXPECTED=$(( $(echo $CASES | wc -w) * SHARDS + EXTRA_SHARDS ))
 if echo "$REP" | grep -q "^shards compared: $EXPECTED, diverged: 0, lagging: 0"; then check replicas "$REP" ok
 else check replicas "${REP:-replica check failed} (expected $EXPECTED shards; replica.txt)" fail; fi
 for p in $CL; do killtree $p; done; wait $CL 2>/dev/null
-gzip -f $R/coordinator-stream/*.log
+gzip -f $R/coordinator-stream/*.log $R/server-stream/*.log
 
 # teardown: leave nothing on the node's disk. A run whose replicas differ keeps its volumes for the
 # investigation; the next run's reset wipes them.
