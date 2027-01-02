@@ -1,23 +1,16 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T02:30:11Z",
+  "generatedAt": "2027-01-02T03:07:45Z",
   "windowDays": 90,
   "channels": [
     {
       "id": "stable",
       "serverVersion": "0.18",
-      "updatedAt": "2027-01-01T02:30:11Z",
+      "updatedAt": "2027-01-02T03:07:45Z",
       "testCases": [
         {
           "id": "basic-kv",
           "history": [
-            {
-              "date": "2026-10-04",
-              "result": "failed",
-              "title": "Correctness workload failed",
-              "detail": "The basic-kv workload reported a correctness, retry, timeout, or final checkpoint failure.",
-              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/37173443587"
-            },
             {
               "date": "2026-10-05",
               "result": "failed",
@@ -592,6 +585,13 @@
               "title": "Scheduled correctness run did not complete",
               "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
               "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53075712139"
+            },
+            {
+              "date": "2027-01-02",
+              "result": "failed",
+              "title": "Scheduled correctness run did not complete",
+              "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
+              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53235607405"
             }
           ]
         },
@@ -599,10 +599,6 @@
           "id": "ephemeral",
           "history": [
             {
-              "date": "2026-10-04",
-              "result": "not_run"
-            },
-            {
               "date": "2026-10-05",
               "result": "not_run"
             },
@@ -1156,6 +1152,13 @@
               "title": "Scheduled correctness run did not complete",
               "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
               "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53075712139"
+            },
+            {
+              "date": "2027-01-02",
+              "result": "failed",
+              "title": "Scheduled correctness run did not complete",
+              "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
+              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53235607405"
             }
           ]
         },
@@ -1163,10 +1166,6 @@
           "id": "notification",
           "history": [
             {
-              "date": "2026-10-04",
-              "result": "not_run"
-            },
-            {
               "date": "2026-10-05",
               "result": "not_run"
             },
@@ -1720,6 +1719,13 @@
               "title": "Scheduled correctness run did not complete",
               "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
               "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53075712139"
+            },
+            {
+              "date": "2027-01-02",
+              "result": "failed",
+              "title": "Scheduled correctness run did not complete",
+              "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
+              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53235607405"
             }
           ]
         },
@@ -1727,10 +1733,6 @@
           "id": "sequences",
           "history": [
             {
-              "date": "2026-10-04",
-              "result": "not_run"
-            },
-            {
               "date": "2026-10-05",
               "result": "not_run"
             },
@@ -2284,6 +2286,13 @@
               "title": "Scheduled correctness run did not complete",
               "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
               "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53075712139"
+            },
+            {
+              "date": "2027-01-02",
+              "result": "failed",
+              "title": "Scheduled correctness run did not complete",
+              "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
+              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53235607405"
             }
           ]
         },
@@ -2291,10 +2300,6 @@
           "id": "secondary-index",
           "history": [
             {
-              "date": "2026-10-04",
-              "result": "not_run"
-            },
-            {
               "date": "2026-10-05",
               "result": "not_run"
             },
@@ -2848,6 +2853,13 @@
               "title": "Scheduled correctness run did not complete",
               "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
               "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53075712139"
+            },
+            {
+              "date": "2027-01-02",
+              "result": "failed",
+              "title": "Scheduled correctness run did not complete",
+              "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
+              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53235607405"
             }
           ]
         },
@@ -2855,10 +2867,6 @@
           "id": "versioning",
           "history": [
             {
-              "date": "2026-10-04",
-              "result": "not_run"
-            },
-            {
               "date": "2026-10-05",
               "result": "not_run"
             },
@@ -3412,6 +3420,13 @@
               "title": "Scheduled correctness run did not complete",
               "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
               "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53075712139"
+            },
+            {
+              "date": "2027-01-02",
+              "result": "failed",
+              "title": "Scheduled correctness run did not complete",
+              "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
+              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53235607405"
             }
           ]
         }
@@ -3431,18 +3446,11 @@
     {
       "id": "beta",
       "serverVersion": "main",
-      "updatedAt": "2027-01-01T02:30:11Z",
+      "updatedAt": "2027-01-02T03:07:45Z",
       "testCases": [
         {
           "id": "basic-kv",
           "history": [
-            {
-              "date": "2026-10-04",
-              "result": "failed",
-              "title": "Scheduled correctness run did not complete",
-              "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
-              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/37173443587"
-            },
             {
               "date": "2026-10-05",
               "result": "failed",
@@ -4015,6 +4023,13 @@
               "title": "Scheduled correctness run did not complete",
               "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
               "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53075712139"
+            },
+            {
+              "date": "2027-01-02",
+              "result": "failed",
+              "title": "Scheduled correctness run did not complete",
+              "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
+              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53235607405"
             }
           ]
         },
@@ -4022,10 +4037,6 @@
           "id": "ephemeral",
           "history": [
             {
-              "date": "2026-10-04",
-              "result": "not_run"
-            },
-            {
               "date": "2026-10-05",
               "result": "not_run"
             },
@@ -4579,6 +4590,13 @@
               "title": "Scheduled correctness run did not complete",
               "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
               "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53075712139"
+            },
+            {
+              "date": "2027-01-02",
+              "result": "failed",
+              "title": "Scheduled correctness run did not complete",
+              "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
+              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53235607405"
             }
           ]
         },
@@ -4586,10 +4604,6 @@
           "id": "notification",
           "history": [
             {
-              "date": "2026-10-04",
-              "result": "not_run"
-            },
-            {
               "date": "2026-10-05",
               "result": "not_run"
             },
@@ -5143,6 +5157,13 @@
               "title": "Scheduled correctness run did not complete",
               "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
               "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53075712139"
+            },
+            {
+              "date": "2027-01-02",
+              "result": "failed",
+              "title": "Scheduled correctness run did not complete",
+              "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
+              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53235607405"
             }
           ]
         },
@@ -5150,10 +5171,6 @@
           "id": "sequences",
           "history": [
             {
-              "date": "2026-10-04",
-              "result": "not_run"
-            },
-            {
               "date": "2026-10-05",
               "result": "not_run"
             },
@@ -5707,6 +5724,13 @@
               "title": "Scheduled correctness run did not complete",
               "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
               "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53075712139"
+            },
+            {
+              "date": "2027-01-02",
+              "result": "failed",
+              "title": "Scheduled correctness run did not complete",
+              "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
+              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53235607405"
             }
           ]
         },
@@ -5714,10 +5738,6 @@
           "id": "secondary-index",
           "history": [
             {
-              "date": "2026-10-04",
-              "result": "not_run"
-            },
-            {
               "date": "2026-10-05",
               "result": "not_run"
             },
@@ -6271,6 +6291,13 @@
               "title": "Scheduled correctness run did not complete",
               "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
               "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53075712139"
+            },
+            {
+              "date": "2027-01-02",
+              "result": "failed",
+              "title": "Scheduled correctness run did not complete",
+              "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
+              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53235607405"
             }
           ]
         },
@@ -6278,10 +6305,6 @@
           "id": "versioning",
           "history": [
             {
-              "date": "2026-10-04",
-              "result": "not_run"
-            },
-            {
               "date": "2026-10-05",
               "result": "not_run"
             },
@@ -6835,6 +6858,13 @@
               "title": "Scheduled correctness run did not complete",
               "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
               "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53075712139"
+            },
+            {
+              "date": "2027-01-02",
+              "result": "failed",
+              "title": "Scheduled correctness run did not complete",
+              "detail": "The workflow ended without successful chaos-pipeline and correctness results.",
+              "runUrl": "https://github.com/oxia-db/chaos/actions/runs/53235607405"
             }
           ]
         }
